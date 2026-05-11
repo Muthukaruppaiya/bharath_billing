@@ -25,7 +25,7 @@ const getOnlineCategories = async (req, res) => {
 // @desc    Create a category
 // @route   POST /api/categories
 const createCategory = async (req, res) => {
-  const { name, description, isOnline } = req.body;
+  const { name, description, isOnline, imageUrl } = req.body;
 
   if (!name) {
     return res.status(400).json({ message: 'Please add a name' });
@@ -37,7 +37,12 @@ const createCategory = async (req, res) => {
       return res.status(400).json({ message: 'Category already exists' });
     }
 
-    const category = await Category.create({ name, description, isOnline: isOnline !== false });
+    const category = await Category.create({ 
+      name, 
+      description, 
+      isOnline: isOnline !== false,
+      imageUrl: imageUrl || ''
+    });
     res.status(201).json(category);
   } catch (error) {
     res.status(500).json({ message: 'Server Error' });

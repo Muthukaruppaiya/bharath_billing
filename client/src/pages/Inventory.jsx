@@ -12,7 +12,8 @@ import {
   X,
   Upload,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Image as ImageIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import API_URL from '../config/api';
@@ -45,10 +46,16 @@ const Inventory = () => {
     purchaseRate: '',
     saleRate: '',
     stock: '',
-    unit: 'meters',
+    unit: 'pieces',
     size: '',
-    description: ''
+    description: '',
+    imageUrl: '',
+    images: [],
+    isOnline: true
   });
+
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef(null);
 
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
@@ -136,6 +143,31 @@ const Inventory = () => {
     }
   };
 
+  const handleImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploading(true);
+    const uploadData = new FormData();
+    uploadData.append('images', file);
+
+    try {
+      const res = await axios.post(`${API_URL}/api/upload`, uploadData, {
+        headers: { ...headers, 'Content-Type': 'multipart/form-data' }
+      });
+      const url = res.data.imageUrls[0];
+      setFormData(prev => ({ 
+        ...prev, 
+        imageUrl: url,
+        images: [url] 
+      }));
+    } catch (err) {
+      alert('Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleEdit = (product) => {
     setFormData({
       name: product.name,
@@ -146,7 +178,10 @@ const Inventory = () => {
       stock: product.stock,
       unit: product.unit,
       size: product.size || '',
-      description: product.description || ''
+      description: product.description || '',
+      imageUrl: product.imageUrl || '',
+      images: product.images || [],
+      isOnline: product.isOnline !== false
     });
     setEditId(product._id);
     setIsEditMode(true);
@@ -170,7 +205,11 @@ const Inventory = () => {
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
-    setFormData({ name: '', sku: '', category: '', purchaseRate: '', saleRate: '', stock: '', unit: 'meters', size: '', description: '' });
+    setFormData({ 
+      name: '', sku: '', category: '', purchaseRate: '', saleRate: '', 
+      stock: '', unit: 'pieces', size: '', description: '',
+      imageUrl: '', images: [], isOnline: true
+    });
     setIsEditMode(false);
     setEditId(null);
     setSkuLoading(false);
@@ -296,6 +335,7 @@ const Inventory = () => {
                 <th>Stock</th>
                 <th>Unit</th>
                 <th>Size</th>
+                <th>Online</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -316,14 +356,16 @@ const Inventory = () => {
                         <div style={{ 
                           width: '40px', 
                           height: '40px', 
-                          background: '#F1F5F9', 
+                          background: group.imageUrl || group.images?.length > 0 ? `url(${API_URL}${group.imageUrl || group.images[0]}) center/cover` : '#F1F5F9', 
                           borderRadius: 'var(--radius-sm)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          color: 'var(--primary)'
+                          color: 'var(--primary)',
+                          border: '1px solid var(--border)',
+                          overflow: 'hidden'
                         }}>
-                          <Package size={20} />
+                          {!(group.imageUrl || group.images?.length > 0) && <Package size={20} />}
                         </div>
                         <div>
                           <p style={{ fontWeight: 600 }}>{group.name}</p>
@@ -354,6 +396,23 @@ const Inventory = () => {
                     <td>{group.unit}</td>
                     <td>{group.variants.length === 1 ? (group.size || '-') : 'Multiple'}</td>
                     <td>
+                      {group.variants.length === 1 ? (
+                        <span style={{ 
+                          padding: '0.2rem 0.5rem', 
+                          borderRadius: '999px', 
+                          fontSize: '0.65rem', 
+                          fontWeight: 700,
+                          background: group.isOnline ? '#ECFDF5' : '#F1F5F9',
+                          color: group.isOnline ? '#059669' : '#64748B',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}>
+                          {group.isOnline ? '● Live' : '○ Hidden'}
+                        </span>
+                      ) : '-'}
+                    </td>
+                    <td>
                       {group.variants.length === 1 && (
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                           <button className="btn-icon" onClick={() => handleEdit(group)}><Edit2 size={16} /></button>
@@ -383,6 +442,21 @@ const Inventory = () => {
                       </td>
                       <td></td>
                       <td></td>
+                      <td>
+                        <span style={{ 
+                          padding: '0.2rem 0.5rem', 
+                          borderRadius: '999px', 
+                          fontSize: '0.65rem', 
+                          fontWeight: 700,
+                          background: v.isOnline ? '#ECFDF5' : '#F1F5F9',
+                          color: v.isOnline ? '#059669' : '#64748B',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px'
+                        }}>
+                          {v.isOnline ? '● Live' : '○ Hidden'}
+                        </span>
+                      </td>
                       <td>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                           <button className="btn-icon" onClick={() => handleEdit(v)}><Edit2 size={14} /></button>
@@ -654,9 +728,68 @@ const Inventory = () => {
                   ></textarea>
                 </div>
 
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: 500, marginBottom: '0.4rem' }}>Product Image</label>
+                  <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                    <div style={{ 
+                      width: '80px', height: '80px', borderRadius: 'var(--radius-md)', 
+                      background: '#F8FAFC', border: '1px solid var(--border)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      overflow: 'hidden'
+                    }}>
+                      {formData.imageUrl ? (
+                        <img src={formData.imageUrl.startsWith('http') ? formData.imageUrl : `${API_URL}${formData.imageUrl}`} alt="Product" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <ImageIcon size={24} color="var(--text-muted)" />
+                      )}
+                    </div>
+                    <div>
+                      <button type="button" onClick={() => fileInputRef.current.click()} className="btn" style={{ border: '1px solid var(--border)', fontSize: '0.75rem', padding: '0.4rem 0.8rem' }} disabled={uploading}>
+                        {uploading ? 'Uploading...' : 'Choose Image'}
+                      </button>
+                      <input type="file" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} accept="image/*" />
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
+                  <div>
+                    <h3 style={{ fontSize: '0.875rem', fontWeight: 600 }}>Show Online Store</h3>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Make this visible to customers online</p>
+                  </div>
+                  <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px' }}>
+                    <input
+                      type="checkbox"
+                      checked={formData.isOnline}
+                      onChange={(e) => setFormData({ ...formData, isOnline: e.target.checked })}
+                      style={{ opacity: 0, width: 0, height: 0 }}
+                    />
+                    <span style={{
+                      position: 'absolute',
+                      cursor: 'pointer',
+                      top: 0, left: 0, right: 0, bottom: 0,
+                      backgroundColor: formData.isOnline ? '#10B981' : '#CBD5E1',
+                      transition: '.4s',
+                      borderRadius: '34px'
+                    }}>
+                      <span style={{
+                        position: 'absolute',
+                        content: '""',
+                        height: '18px',
+                        width: '18px',
+                        left: formData.isOnline ? '22px' : '3px',
+                        bottom: '3px',
+                        backgroundColor: 'white',
+                        transition: '.4s',
+                        borderRadius: '50%'
+                      }}></span>
+                    </span>
+                  </label>
+                </div>
+
                 <div style={{ marginTop: '1rem', display: 'flex', gap: '1rem' }}>
                   <button type="button" className="btn btn-icon" style={{ flex: 1, border: '1px solid var(--border)' }} onClick={handleCloseModal}>Cancel</button>
-                  <button type="submit" className="btn btn-primary" style={{ flex: 2 }}>
+                  <button type="submit" className="btn btn-primary" style={{ flex: 2 }} disabled={uploading}>
                     {isEditMode ? 'Save Changes' : 'Save Product'}
                   </button>
                 </div>

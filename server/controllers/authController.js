@@ -53,10 +53,11 @@ const registerUser = async (req, res) => {
 // @route   POST /api/auth/login
 // @access  Public
 const loginUser = async (req, res) => {
-  const { email, password } = req.body;
+  const email = req.body.email?.trim();
+  const password = req.body.password;
 
   // Check for user email
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: email.toLowerCase() });
 
   if (user && (await bcrypt.compare(password, user.password))) {
     res.json({

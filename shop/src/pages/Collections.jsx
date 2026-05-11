@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Search, ShoppingBag, Star } from 'lucide-react';
+import { Search, ShoppingBag, Star, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext';
 import API_URL from '../config/api';
@@ -34,19 +34,41 @@ const Collections = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
   const [toast, setToast] = useState(null);
   const { addToCart } = useCart();
+  const location = useLocation();
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const catId = params.get('category');
+    const size = params.get('size');
+    if (catId) setSelectedCat(catId);
+    if (size) setSelectedSize(size);
+  }, [location]);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [pRes, cRes] = await Promise.all([
-          axios.get(`${API_URL}/api/products/shop`),
-          axios.get(`${API_URL}/api/categories/online`)
-        ]);
-        const unique = Array.from(new Map(pRes.data.map(p => [p.name, p])).values());
+        const res = await axios.get(`${API_URL}/api/products/shop`);
+        const productsData = res.data;
+        
+        // Derive unique products by name for the grid (grouping variants)
+        const unique = Array.from(new Map(productsData.map(p => [p.name, p])).values());
         setProducts(unique);
-        setCategories(cRes.data);
+
+        // Derive dynamic categories from in-stock products
+        const dynamicCats = [];
+        const catMap = new Map();
+        
+        productsData.forEach(p => {
+          if (p.category && !catMap.has(p.category._id)) {
+            catMap.set(p.category._id, true);
+            dynamicCats.push(p.category);
+          }
+        });
+        
+        setCategories(dynamicCats);
       } catch (err) { console.error(err); }
       finally { setLoading(false); }
     };
@@ -57,8 +79,9 @@ const Collections = () => {
 
   const filtered = products.filter(p => {
     const match = p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase());
-    const cat = selectedCat ? p.category?._id === selectedCat : true;
-    return match && cat;
+    const catMatch = selectedCat ? p.category?._id === selectedCat : true;
+    const sizeMatch = selectedSize ? p.size === selectedSize : true;
+    return match && catMatch && sizeMatch;
   });
 
   return (
@@ -81,15 +104,15 @@ const Collections = () => {
           </select>
         </div>
 
-        {/* Category Pills */}
-        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.5rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
+        {/* Category & Size Pills */}
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
           <button onClick={() => setSelectedCat('')} style={{
             padding: '0.4rem 0.9rem', borderRadius: '999px', border: 'none', cursor: 'pointer',
             fontWeight: 600, fontSize: '0.8rem', fontFamily: 'inherit',
             background: !selectedCat ? 'var(--primary)' : 'white',
             color: !selectedCat ? 'white' : 'var(--text-muted)',
             boxShadow: '0 1px 3px rgba(0,0,0,0.08)'
-          }}>All</button>
+          }}>All Categories</button>
           {categories.map(c => (
             <button key={c._id} onClick={() => setSelectedCat(c._id)} style={{
               padding: '0.4rem 0.9rem', borderRadius: '999px', border: 'none', cursor: 'pointer',
@@ -100,6 +123,20 @@ const Collections = () => {
             }}>{c.name}</button>
           ))}
         </div>
+
+        {selectedSize && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Filtering by size:</span>
+            <span style={{ 
+              display: 'flex', alignItems: 'center', gap: '0.4rem',
+              padding: '0.3rem 0.75rem', background: '#F1F5F9', borderRadius: '999px',
+              fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary)'
+            }}>
+              {selectedSize}
+              <X size={14} style={{ cursor: 'pointer' }} onClick={() => setSelectedSize('')} />
+            </span>
+          </div>
+        )}
 
         {/* Count */}
         <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>

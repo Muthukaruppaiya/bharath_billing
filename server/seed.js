@@ -16,14 +16,14 @@ const seed = async () => {
 
     // 1. Create Default Categories
     const categories = [
-      { name: 'Pure Cotton', description: 'Handloomed pure cotton fabrics' },
-      { name: 'Kanchipuram Silk', description: 'Traditional silk sarees' },
-      { name: 'Linen Wear', description: 'Premium linen garments' },
-      { name: 'Designer Suits', description: 'Ready-to-wear designer sets' }
+      { name: 'Shirt', description: 'Formal and casual shirts', imageUrl: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&q=80&w=400' },
+      { name: 'Pant', description: 'Trousers and chinos', imageUrl: 'https://images.unsplash.com/photo-1624371414361-e6e9021b3531?auto=format&fit=crop&q=80&w=400' },
+      { name: 'T-shirt', description: 'Comfortable cotton tees', imageUrl: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&q=80&w=400' },
+      { name: 'Trousers', description: 'Formal and slim-fit trousers', imageUrl: 'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=400' }
     ];
 
     for (const cat of categories) {
-      await Category.findOneAndUpdate({ name: cat.name }, cat, { upsert: true });
+      await Category.findOneAndUpdate({ name: cat.name }, { ...cat, isOnline: true }, { upsert: true });
     }
     console.log('Categories seeded.');
 

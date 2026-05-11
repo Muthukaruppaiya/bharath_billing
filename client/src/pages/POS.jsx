@@ -13,17 +13,30 @@ import {
   CheckCircle2,
   Printer,
   ChevronRight,
+  ChevronLeft,
   TrendingDown,
-  TrendingUp
+  TrendingUp,
+  Package
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import API_URL from '../config/api';
 
 const POS = () => {
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [step, setStep] = useState(1); // 1: Categories, 2: Products
+  const [selectedCat, setSelectedCat] = useState(null);
   const [settings, setSettings] = useState({ storeName: 'Bharath Textiles', taxPercentage: 5 });
   const [cart, setCart] = useState([]);
+
+  // ... other states ...
+
+  const handleCategorySelect = (cat) => {
+    setSelectedCat(cat);
+    setStep(2);
+    setSearchTerm('');
+  };
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [fetchedCustomerId, setFetchedCustomerId] = useState(null);
@@ -45,12 +58,14 @@ const POS = () => {
 
   const fetchData = async () => {
     try {
-      const [pRes, cRes, sRes] = await Promise.all([
+      const [pRes, catRes, cRes, sRes] = await Promise.all([
         axios.get(`${API_URL}/api/products`, { headers }),
+        axios.get(`${API_URL}/api/categories`, { headers }),
         axios.get(`${API_URL}/api/customers`, { headers }),
         axios.get(`${API_URL}/api/settings`, { headers })
       ]);
       setProducts(pRes.data);
+      setCategories(catRes.data);
       setCustomers(cRes.data);
       setSettings(sRes.data);
     } catch (err) {
@@ -60,12 +75,22 @@ const POS = () => {
     }
   };
 
-  const filteredProducts = useMemo(() => 
-    products.filter(p => p.stock > 0 && (
-      p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      p.sku.toLowerCase().includes(searchTerm.toLowerCase())
-    )), [products, searchTerm]
-  );
+  const filteredProducts = useMemo(() => {
+    let filtered = products.filter(p => p.stock > 0);
+    
+    if (selectedCat && !searchTerm) {
+      filtered = filtered.filter(p => p.category?._id === selectedCat._id || p.category === selectedCat._id);
+    }
+
+    if (searchTerm) {
+      filtered = filtered.filter(p => 
+        p.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+        p.sku.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    }
+    
+    return filtered;
+  }, [products, searchTerm, selectedCat]);
 
   const addToCart = (product) => {
     const existing = cart.find(item => item.product === product._id);
@@ -194,26 +219,39 @@ const POS = () => {
     return acc;
   }, {}));
 
+  const imgSrc = (img) => img?.startsWith('http') ? img : `${API_URL}${img}`;
+
   return (
     <div className="animate-fade-in" style={{ display: 'grid', gridTemplateColumns: '1fr 420px', gap: '2rem', height: 'calc(100vh - 120px)' }}>
       {/* Product Selection Area */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', overflow: 'hidden' }}>
-        <div style={{ position: 'relative' }}>
-          <Search size={20} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', opacity: 0.4 }} />
-          <input 
-            type="text" 
-            placeholder="Search fabrics, products, SKU..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ 
-              width: '100%', 
-              padding: '1rem 1rem 1rem 3.5rem', 
-              borderRadius: 'var(--radius-lg)', 
-              border: '1px solid var(--border)',
-              fontSize: '1rem',
-              boxShadow: 'var(--shadow-sm)'
-            }}
-          />
+        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+          {step === 2 && !searchTerm && (
+            <button 
+              className="btn-icon" 
+              onClick={() => { setStep(1); setSelectedCat(null); }}
+              style={{ background: 'white', border: '1px solid var(--border)', borderRadius: '50%', width: '40px', height: '40px' }}
+            >
+              <ChevronLeft size={20} />
+            </button>
+          )}
+          <div style={{ position: 'relative', flex: 1 }}>
+            <Search size={20} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', opacity: 0.4 }} />
+            <input 
+              type="text" 
+              placeholder={step === 1 ? "Search categories or global products..." : `Search in ${selectedCat?.name}...`}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ 
+                width: '100%', 
+                padding: '1rem 1rem 1rem 3.5rem', 
+                borderRadius: 'var(--radius-lg)', 
+                border: '1px solid var(--border)',
+                fontSize: '1rem',
+                boxShadow: 'var(--shadow-sm)'
+              }}
+            />
+          </div>
         </div>
 
         <div style={{ 
@@ -223,60 +261,98 @@ const POS = () => {
           overflowY: 'auto',
           paddingBottom: '2rem'
         }}>
-          {groupedProducts.map(group => (
-            <motion.div 
-              whileHover={{ y: -4 }}
-              key={group._id} 
-              className="card" 
-              onClick={() => group.variants.length === 1 && addToCart(group.variants[0])}
-              style={{ padding: '1rem', cursor: group.variants.length === 1 ? 'pointer' : 'default', textAlign: 'center', display: 'flex', flexDirection: 'column' }}
-            >
-              <div style={{ 
-                height: '80px', 
-                background: '#F1F5F9', 
-                borderRadius: 'var(--radius-md)', 
-                marginBottom: '0.75rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--primary)'
-              }}>
-                <ShoppingBagIcon />
-              </div>
-              <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.25rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: '2.5rem' }}>{group.name}</h4>
-              <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.5rem' }}>₹{group.saleRate}</p>
-              
-              <div style={{ marginTop: 'auto' }}>
-                {group.variants.length > 1 ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'center' }}>
-                    {group.variants.map(v => (
-                      <button 
-                        key={v._id}
-                        onClick={(e) => { e.stopPropagation(); addToCart(v); }}
-                        style={{ 
-                          padding: '4px 8px', 
-                          fontSize: '0.75rem', 
-                          fontWeight: 600, 
-                          border: '1px solid var(--border)',
-                          borderRadius: '4px',
-                          background: 'white',
-                          cursor: 'pointer',
-                          color: 'var(--text-main)',
-                          transition: 'all 0.2s'
-                        }}
-                        onMouseOver={(e) => { e.target.style.background = 'var(--primary)'; e.target.style.color = 'white'; e.target.style.borderColor = 'var(--primary)'; }}
-                        onMouseOut={(e) =>  { e.target.style.background = 'white'; e.target.style.color = 'var(--text-main)'; e.target.style.borderColor = 'var(--border)'; }}
-                      >
-                        {v.size || 'Err'}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{group.totalStock} {group.unit} available</p>
-                )}
-              </div>
-            </motion.div>
-          ))}
+          {step === 1 && !searchTerm ? (
+            categories.map(cat => (
+              <motion.div
+                key={cat._id}
+                whileHover={{ y: -4 }}
+                onClick={() => handleCategorySelect(cat)}
+                className="card"
+                style={{ cursor: 'pointer', textAlign: 'center', padding: '0', overflow: 'hidden' }}
+              >
+                <div style={{ height: '140px', background: '#F1F5F9' }}>
+                  {cat.imageUrl ? (
+                    <img src={imgSrc(cat.imageUrl)} alt={cat.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Package size={40} color="var(--primary)" opacity={0.3} />
+                    </div>
+                  )}
+                </div>
+                <div style={{ padding: '0.75rem' }}>
+                  <h4 style={{ fontWeight: 700 }}>{cat.name}</h4>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {products.filter(p => (p.category?._id === cat._id || p.category === cat._id) && p.stock > 0).length} Items
+                  </p>
+                </div>
+              </motion.div>
+            ))
+          ) : (
+            groupedProducts.map(group => (
+              <motion.div 
+                whileHover={{ y: -4 }}
+                key={group._id} 
+                className="card" 
+                onClick={() => group.variants.length === 1 && addToCart(group.variants[0])}
+                style={{ padding: '1rem', cursor: group.variants.length === 1 ? 'pointer' : 'default', textAlign: 'center', display: 'flex', flexDirection: 'column' }}
+              >
+                <div style={{ 
+                  height: '80px', 
+                  background: '#F1F5F9', 
+                  borderRadius: 'var(--radius-md)', 
+                  marginBottom: '0.75rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--primary)',
+                  overflow: 'hidden'
+                }}>
+                  {group.imageUrl || group.images?.length > 0 ? (
+                    <img src={imgSrc(group.imageUrl || group.images[0])} alt={group.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    <ShoppingBagIcon />
+                  )}
+                </div>
+                <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.25rem', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: '2.5rem' }}>{group.name}</h4>
+                <p style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--primary)', marginBottom: '0.5rem' }}>₹{group.saleRate}</p>
+                
+                <div style={{ marginTop: 'auto' }}>
+                  {group.variants.length > 1 ? (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'center' }}>
+                      {group.variants.map(v => (
+                        <button 
+                          key={v._id}
+                          onClick={(e) => { e.stopPropagation(); addToCart(v); }}
+                          style={{ 
+                            padding: '4px 8px', 
+                            fontSize: '0.75rem', 
+                            fontWeight: 600, 
+                            border: '1px solid var(--border)',
+                            borderRadius: '4px',
+                            background: 'white',
+                            cursor: 'pointer',
+                            color: 'var(--text-main)',
+                            transition: 'all 0.2s'
+                          }}
+                          onMouseOver={(e) => { e.target.style.background = 'var(--primary)'; e.target.style.color = 'white'; e.target.style.borderColor = 'var(--primary)'; }}
+                          onMouseOut={(e) =>  { e.target.style.background = 'white'; e.target.style.color = 'var(--text-main)'; e.target.style.borderColor = 'var(--border)'; }}
+                        >
+                          {v.size || 'Err'}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{group.totalStock} {group.unit} available</p>
+                  )}
+                </div>
+              </motion.div>
+            ))
+          )}
+          {step === 2 && filteredProducts.length === 0 && (
+            <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+              No products found in this category.
+            </div>
+          )}
         </div>
       </div>
 

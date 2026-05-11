@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import {
   Globe,
@@ -61,7 +61,9 @@ const OnlineStore = () => {
   // Category modal
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
-  const [catForm, setCatForm] = useState({ name: '', description: '', isOnline: true });
+  const [catForm, setCatForm] = useState({ name: '', description: '', isOnline: true, imageUrl: '' });
+  const [catUploading, setCatUploading] = useState(false);
+  const catFileRef = useRef(null);
 
   // Bulk selection
   const [selectedProducts, setSelectedProducts] = useState([]);
@@ -119,16 +121,40 @@ const OnlineStore = () => {
     }
   };
 
-  // --- Category Management ---
   const handleOpenCatModal = (cat = null) => {
     if (cat) {
       setEditingCat(cat);
-      setCatForm({ name: cat.name, description: cat.description || '', isOnline: cat.isOnline !== false });
+      setCatForm({ 
+        name: cat.name, 
+        description: cat.description || '', 
+        isOnline: cat.isOnline !== false,
+        imageUrl: cat.imageUrl || ''
+      });
     } else {
       setEditingCat(null);
-      setCatForm({ name: '', description: '', isOnline: true });
+      setCatForm({ name: '', description: '', isOnline: true, imageUrl: '' });
     }
     setIsCatModalOpen(true);
+  };
+
+  const handleCatImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setCatUploading(true);
+    const formData = new FormData();
+    formData.append('images', file);
+
+    try {
+      const res = await axios.post(`${API_URL}/api/upload`, formData, {
+        headers: { ...headers, 'Content-Type': 'multipart/form-data' }
+      });
+      setCatForm(prev => ({ ...prev, imageUrl: res.data.imageUrls[0] }));
+    } catch (err) {
+      alert('Upload failed');
+    } finally {
+      setCatUploading(false);
+    }
   };
 
   const handleSaveCategory = async (e) => {
@@ -749,6 +775,29 @@ const OnlineStore = () => {
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.3rem' }}>Description</label>
                   <textarea rows="2" value={catForm.description} onChange={(e) => setCatForm(prev => ({ ...prev, description: e.target.value }))} style={{ width: '100%', padding: '0.6rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', resize: 'none' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.3rem' }}>Category Image</label>
+                  <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                    <div style={{ 
+                      width: '80px', height: '80px', borderRadius: 'var(--radius-md)', 
+                      background: '#F8FAFC', border: '1px solid var(--border)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      overflow: 'hidden'
+                    }}>
+                      {catForm.imageUrl ? (
+                        <img src={catForm.imageUrl.startsWith('http') ? catForm.imageUrl : `${API_URL}${catForm.imageUrl}`} alt="Cat" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <ImageIcon size={24} color="var(--text-muted)" />
+                      )}
+                    </div>
+                    <div>
+                      <button type="button" onClick={() => catFileRef.current.click()} className="btn" style={{ border: '1px solid var(--border)', fontSize: '0.75rem', padding: '0.4rem 0.8rem' }} disabled={catUploading}>
+                        {catUploading ? 'Uploading...' : 'Choose Image'}
+                      </button>
+                      <input type="file" ref={catFileRef} onChange={handleCatImageUpload} style={{ display: 'none' }} accept="image/*" />
+                    </div>
+                  </div>
                 </div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', fontWeight: 600 }}>
                   <input type="checkbox" checked={catForm.isOnline} onChange={(e) => setCatForm(prev => ({ ...prev, isOnline: e.target.checked }))} />
